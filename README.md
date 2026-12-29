@@ -210,7 +210,7 @@ Behavior:
 - route templates are preferred for stable naming
 - response status codes are attached when available
 - only responses whose status code is in `profile_http_status_codes` are submitted; by default that includes `2xx` and `5xx`
-- exception messages are attached on exception paths
+- the exception class name is attached on exception paths, never its message
 - trace submission happens during terminate
 
 HTTP attributes include:
@@ -246,6 +246,13 @@ Console attributes include:
 - `app_version`
 - `hostname`
 - `php_version`
+
+`exception` holds the class name of the error only. Messages can contain
+personal data or secrets, so they are never attached to a trace.
+
+A command run while another command or a request is being profiled gets no
+trace of its own: its calls are part of the outer trace. So exclude
+long-running commands that serve requests from console profiling.
 
 ## Naming and Cardinality
 
@@ -338,6 +345,7 @@ The bundle is designed to fail open.
 - In normal production mode, profiling failures do not break requests or commands
 - If `log_errors=true`, failures are logged
 - If `debug=true`, profiling exceptions are re-thrown
+- A trace that could not be submitted is discarded, so none of it ends up in the next one
 
 This behavior is implemented by [`PerfbaseErrorHandler.php`](src/Support/PerfbaseErrorHandler.php)
 and the lazy client boot path in [`PerfbaseClientProvider.php`](src/Support/PerfbaseClientProvider.php).

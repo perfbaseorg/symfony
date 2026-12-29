@@ -67,7 +67,7 @@ class ConsoleProfilerSubscriberTest extends TestCase
         $dispatcher->dispatch(new ConsoleErrorEvent($input, $output, new \RuntimeException('command failed'), $command), 'console.error');
         $dispatcher->dispatch(new ConsoleTerminateEvent($command, $input, $output, 1), 'console.terminate');
 
-        self::assertSame('command failed', $client->attributes['exception']);
+        self::assertSame(\RuntimeException::class, $client->attributes['exception']);
         self::assertSame('1', $client->attributes['exit_code']);
         self::assertSame(1, $client->submitCalls);
     }
