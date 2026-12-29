@@ -183,8 +183,9 @@ abstract class AbstractProfiler
 
     public function setException(\Throwable $throwable): void
     {
-        // The message can hold personal data or secrets: send the class only.
-        $this->setAttribute('exception', get_class($throwable));
+        // The class only: a message can hold personal data or secrets. The name
+        // of an anonymous class goes on with a NUL byte and a file path.
+        $this->setAttribute('exception', explode("\0", get_class($throwable))[0]);
     }
 
     public function setExitCode(int $exitCode): void
