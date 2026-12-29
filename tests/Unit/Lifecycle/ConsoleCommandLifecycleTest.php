@@ -33,7 +33,7 @@ class ConsoleCommandLifecycleTest extends TestCase
         self::assertSame('console', $client->attributes['source']);
         self::assertSame('app:sync', $client->attributes['action']);
         self::assertSame('2', $client->attributes['exit_code']);
-        self::assertSame('failed', $client->attributes['exception']);
+        self::assertSame(\RuntimeException::class, $client->attributes['exception']);
         self::assertSame(1, $client->submitCalls);
     }
 
