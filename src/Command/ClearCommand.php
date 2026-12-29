@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Perfbase\Symfony\Command;
 
+use Perfbase\Symfony\Buffer\BufferException;
 use Perfbase\Symfony\Buffer\Sending;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -45,7 +46,14 @@ class ClearCommand extends Command
             return 0;
         }
 
-        $waiting = $buffer->count();
+        try {
+            $waiting = $buffer->count();
+        } catch (BufferException $e) {
+            $this->sending->log($e->getMessage());
+            $output->writeln('<error>Perfbase: ' . $e->getMessage() . '</error>');
+
+            return 1;
+        }
         $style = new SymfonyStyle($input, $output);
 
         if (

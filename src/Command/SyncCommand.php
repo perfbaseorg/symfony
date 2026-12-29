@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Perfbase\Symfony\Command;
 
+use Perfbase\Symfony\Buffer\BufferException;
 use Perfbase\Symfony\Buffer\Sender;
 use Perfbase\Symfony\Buffer\Sending;
 use Symfony\Component\Console\Command\Command;
@@ -46,7 +47,14 @@ class SyncCommand extends Command
         }
 
         if ($input->getOption('dry-run')) {
-            $output->writeln(sprintf('%d traces waiting (%d bytes).', $buffer->count(), $buffer->bytes()));
+            try {
+                $output->writeln(sprintf('%d traces waiting (%d bytes).', $buffer->count(), $buffer->bytes()));
+            } catch (BufferException $e) {
+                $this->sending->log($e->getMessage());
+                $output->writeln('<error>Perfbase: ' . $e->getMessage() . '</error>');
+
+                return 1;
+            }
 
             return 0;
         }

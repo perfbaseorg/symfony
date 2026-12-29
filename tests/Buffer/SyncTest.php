@@ -366,6 +366,57 @@ class SyncTest extends BufferTestCase
     /**
      * @param array<string, mixed> $input
      */
+    /**
+     * @dataProvider stores
+     */
+    public function testATraceWithAHeaderTheIngestCannotReadIsDropped(string $mode): void
+    {
+        $this->mode = $mode;
+        $this->seedTraces(2);
+        $this->buffer()->store('long', str_repeat('9', 2000), 1);
+        $bad = 1;
+        if ($mode === 'database') {
+            // Not UTF-8, so no JSON can be made of it. A file cannot hold this and still be read.
+            $this->buffer()->store('bytes', '1.0.0', 1);
+            $this->connection()->executeStatement(
+                'UPDATE perfbase_traces SET extension_version = ? WHERE payload = ?',
+                ["1.0\xff", base64_encode('bytes')]
+            );
+            $bad++;
+        }
+        $this->fakeIngest();
+
+        self::assertSame(0, $this->sync());
+
+        self::assertSame(['trace-0', 'trace-1'], array_column($this->requests[0], 'payload'));
+        self::assertSame(0, $this->buffer()->count());
+        self::assertSame(["Perfbase: removed $bad damaged traces."], $this->logger->lines);
+    }
+
+    public function testTheAdviceOfAFolderThatCannotBeReadReachesTheOperator(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root can read every folder.');
+        }
+        $this->mode = 'file';
+        $this->buffer()->store('secretPayload', '1.0.0', 1);
+        chmod($this->directory . '/buffer', 0);
+
+        try {
+            foreach ([[], ['--dry-run' => true]] as $input) {
+                $this->logger->lines = [];
+                self::assertSame(1, $this->sync($input));
+
+                foreach ([$this->output, implode('', $this->logger->lines)] as $shown) {
+                    self::assertStringContainsString('Run perfbase:sync as the user of your app.', $shown);
+                    self::assertStringNotContainsString('secretPayload', $shown);
+                }
+            }
+        } finally {
+            chmod($this->directory . '/buffer', 0700);
+        }
+    }
+
     private function sync(array $input = []): int
     {
         return $this->command(new SyncCommand($this->sending()), $input);

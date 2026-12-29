@@ -64,9 +64,14 @@ abstract class TraceBuffer
                 throw $e;
             }
 
-            // The class only: a database error quotes the whole trace.
-            $this->sending->log(sprintf('a trace could not be stored (%s).', get_class($e)));
+            $this->sending->log(sprintf('a trace could not be stored (%s).', self::reason($e)));
         }
+    }
+
+    /** What may be said about a failure: a database error, for one, quotes the whole trace. */
+    public static function reason(Throwable $e): string
+    {
+        return $e instanceof BufferException ? $e->getMessage() : get_class($e);
     }
 
     /** Add up the size again, so that requests see what was just sent. */
