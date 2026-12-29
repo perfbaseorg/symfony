@@ -364,9 +364,6 @@ class SyncTest extends BufferTestCase
     }
 
     /**
-     * @param array<string, mixed> $input
-     */
-    /**
      * @dataProvider stores
      */
     public function testATraceWithAHeaderTheIngestCannotReadIsDropped(string $mode): void
@@ -417,6 +414,9 @@ class SyncTest extends BufferTestCase
         }
     }
 
+    /**
+     * @param array<string, mixed> $input
+     */
     private function sync(array $input = []): int
     {
         return $this->command(new SyncCommand($this->sending()), $input);

@@ -41,6 +41,9 @@ abstract class AbstractProfiler
      */
     private static array $spanOwners = [];
 
+    /** @var array<int, string>|null The traces of capture() while it runs. */
+    private static ?array $captured = null;
+
     /**
      * @param array<string, mixed> $config
      */
@@ -86,7 +89,7 @@ abstract class AbstractProfiler
                 return;
             }
 
-            if (!$this->passesSampleRateCheck() || !$this->shouldProfile()) {
+            if ((self::$captured === null && !$this->passesSampleRateCheck()) || !$this->shouldProfile()) {
                 return;
             }
 
@@ -154,6 +157,14 @@ abstract class AbstractProfiler
                 return;
             }
 
+            if (self::$captured !== null) {
+                // take() leaves the extension empty, whatever happens.
+                $alreadyReset = true;
+                self::$captured[] = ($this->sending ?? new Sending([]))->take($this->client)['payload'];
+
+                return;
+            }
+
             $sending = $this->sending;
             $buffer = $sending === null ? null : $sending->buffer();
             if ($sending !== null && $buffer !== null) {
@@ -183,6 +194,26 @@ abstract class AbstractProfiler
         } finally {
             $this->started = false;
             $this->discardTrace(!$alreadyReset);
+        }
+    }
+
+    /**
+     * Run something and return its traces instead of sending them. Nothing is
+     * left out by the sample rate.
+     *
+     * @internal
+     * @return array<int, string>
+     */
+    public static function capture(callable $run): array
+    {
+        self::$captured = [];
+
+        try {
+            $run();
+
+            return self::$captured ?? [];
+        } finally {
+            self::$captured = null;
         }
     }
 

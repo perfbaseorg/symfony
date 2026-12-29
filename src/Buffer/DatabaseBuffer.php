@@ -131,6 +131,17 @@ class DatabaseBuffer extends TraceBuffer
         return (int) $this->connection->fetchOne("SELECT COALESCE(SUM(size), 0) FROM {$this->table}");
     }
 
+    public function newest(): ?string
+    {
+        $encoded = $this->connection->fetchOne($this->connection->getDatabasePlatform()->modifyLimitQuery(
+            "SELECT payload FROM {$this->table} ORDER BY created_at DESC, id DESC",
+            1
+        ));
+        $payload = is_string($encoded) ? base64_decode($encoded, true) : false;
+
+        return $payload === false ? null : $payload;
+    }
+
     public function claim(string $token): ?array
     {
         $now = time();

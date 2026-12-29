@@ -126,6 +126,19 @@ class Sending
      */
     public function record(TraceBuffer $buffer, Perfbase $client): void
     {
+        $trace = $this->take($client);
+
+        $buffer->store($trace['payload'], $trace['version'], $trace['wire']);
+    }
+
+    /**
+     * Take the finished trace from the extension, which is empty afterwards,
+     * whatever happens.
+     *
+     * @return array{payload: string, version: string, wire: int}
+     */
+    public function take(Perfbase $client): array
+    {
         $extension = $this->extension ?? new PerfbaseExtension();
 
         try {
@@ -142,7 +155,7 @@ class Sending
             throw new PerfbaseException('Extension returned no usable trace');
         }
 
-        $buffer->store($payload, $version, $wireVersion);
+        return ['payload' => $payload, 'version' => $version, 'wire' => $wireVersion];
     }
 
     /**

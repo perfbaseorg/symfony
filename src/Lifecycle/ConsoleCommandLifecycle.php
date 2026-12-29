@@ -13,7 +13,7 @@ use Perfbase\Symfony\Support\SpanNaming;
 class ConsoleCommandLifecycle extends AbstractProfiler
 {
     /** Its own commands: a profiled sync would make a new trace at every run. */
-    private const OWN_COMMANDS = ['perfbase:sync', 'perfbase:clear', 'perfbase:setup'];
+    private const OWN_COMMANDS = ['perfbase:sync', 'perfbase:clear', 'perfbase:setup', 'perfbase:show'];
 
     private string $command;
 

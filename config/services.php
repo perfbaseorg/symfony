@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Perfbase\Symfony\Buffer\Sending;
 use Perfbase\Symfony\Command\ClearCommand;
 use Perfbase\Symfony\Command\SetupCommand;
+use Perfbase\Symfony\Command\ShowCommand;
 use Perfbase\Symfony\Command\SyncCommand;
 use Perfbase\Symfony\EventSubscriber\ConsoleProfilerSubscriber;
 use Perfbase\Symfony\EventSubscriber\HttpProfilerSubscriber;
@@ -40,7 +41,7 @@ return static function (ContainerConfigurator $configurator): void {
         ->arg('$connection', null)
         ->arg('$httpClient', null);
 
-    foreach (['perfbase:sync' => SyncCommand::class, 'perfbase:clear' => ClearCommand::class, 'perfbase:setup' => SetupCommand::class] as $name => $command) {
+    foreach (['perfbase:sync' => SyncCommand::class, 'perfbase:clear' => ClearCommand::class, 'perfbase:setup' => SetupCommand::class, 'perfbase:show' => ShowCommand::class] as $name => $command) {
         $services->set($command)
             ->autoconfigure(false)
             ->tag('console.command', ['command' => $name]);

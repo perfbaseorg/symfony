@@ -285,6 +285,7 @@ Without it, or with `sending.every_minutes: 0`, use cron:
 ```bash
 php bin/console perfbase:sync             # send what is waiting
 php bin/console perfbase:sync --dry-run   # only show how much is waiting
+php bin/console perfbase:show             # print the newest waiting trace, see "Show what is sent"
 php bin/console perfbase:clear            # delete it unsent (asks; --force to skip)
 ```
 
@@ -306,6 +307,17 @@ A run stops after 50 seconds and leaves the rest for the next one. One upload
 may take 60 seconds; the `timeout` setting applies to connecting (older
 Symfony HttpClient releases cannot limit that alone, so there only the 60
 seconds apply).
+
+## Show what is sent
+
+`perfbase:show` prints a trace in readable form and sends nothing: its attributes, calls, queries, messages and server details.
+
+```bash
+php bin/console perfbase:show --run="app:import-orders --limit=5"   # run a command and print its trace
+php bin/console perfbase:show                                       # the newest trace that waits (database or file)
+```
+
+`--run` really runs the command. It ignores the sample rate, but not your `include` and `exclude` lists. It needs an extension that has `perfbase_decode()`.
 
 ## What Gets Profiled
 

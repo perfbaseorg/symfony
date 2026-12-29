@@ -119,6 +119,18 @@ class BundleTest extends BufferTestCase
         self::assertSame(1, $client->submitCalls);
     }
 
+    public function testShowIsThereAndNotProfiled(): void
+    {
+        require_once dirname(__DIR__) . '/Fixtures/decode.php';
+        $client = new RecordingPerfbaseClient();
+        TestPerfbaseClientProvider::$client = $client;
+        $tester = $this->tester($this->boot(['perfbase' => []]));
+
+        self::assertSame(1, $tester->run(['command' => 'perfbase:show']), $tester->getDisplay());
+        self::assertStringContainsString('--run=', $tester->getDisplay());
+        self::assertSame([], $client->startedSpans);
+    }
+
     public function testTheOrmKnowsTheTableSoThatMigrationsKeepIt(): void
     {
         if (!class_exists(\Doctrine\ORM\Tools\SchemaTool::class)) {
