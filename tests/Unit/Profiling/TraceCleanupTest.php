@@ -140,6 +140,17 @@ class TraceCleanupTest extends TestCase
         self::assertSame(\InvalidArgumentException::class, $attributes['exception']);
     }
 
+    public function test_name_of_an_anonymous_exception_holds_no_path(): void
+    {
+        $lifecycle = $this->command('app:first');
+        $lifecycle->startProfiling();
+        $lifecycle->setException(new class ('x') extends \RuntimeException {
+        });
+        $lifecycle->stopProfiling();
+
+        self::assertStringEndsWith('@anonymous', $this->http->traces[0]['attributes']['exception']);
+    }
+
     /**
      * @param array<int, SubmitResult|\Throwable> $script
      */
