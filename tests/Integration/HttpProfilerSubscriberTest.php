@@ -94,7 +94,7 @@ class HttpProfilerSubscriberTest extends TestCase
             'kernel.terminate'
         );
 
-        self::assertSame('missing', $client->attributes['exception']);
+        self::assertSame(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class, $client->attributes['exception']);
         self::assertSame('404', $client->attributes['http_status_code']);
         self::assertSame(0, $client->submitCalls);
         self::assertSame(1, $client->resetCalls);

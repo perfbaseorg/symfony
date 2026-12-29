@@ -96,7 +96,7 @@ class HttpProfilerSubscriberTest extends TestCase
         $subscriber->onTerminate(new TerminateEvent($this->makeKernel(), $request, new Response('boom', 500)));
 
         self::assertSame(['http'], $client->startedSpans);
-        self::assertSame('plain failure', $client->attributes['exception']);
+        self::assertSame(\RuntimeException::class, $client->attributes['exception']);
         self::assertArrayNotHasKey('http_status_code', $client->attributes);
     }
 

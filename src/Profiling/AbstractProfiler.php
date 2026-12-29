@@ -31,10 +31,10 @@ abstract class AbstractProfiler
      * Span names currently owned by a profiling lifecycle, per process,
      * mapped to the client that started them.
      *
-     * Lifecycles of the same kind share one span name ("http", "cli"), so a
-     * nested one (a command running another command) must not touch the span
-     * its parent already owns: the SDK rejects the second start, and the
-     * nested lifecycle would otherwise stop and submit the parent's trace.
+     * The extension holds one trace per process: submitting or resetting
+     * clears everything in it. So while a lifecycle owns a span, a nested one
+     * on the same client (a command running another command, or one run
+     * inside a request) does not start, and its calls stay in the outer trace.
      * @var array<string, Perfbase>
      */
     private static array $spanOwners = [];
@@ -64,13 +64,15 @@ abstract class AbstractProfiler
             return;
         }
 
+        $spanOpened = false;
+
         try {
             $this->client = $this->clientProvider->getClient();
             if ($this->client === null) {
                 return;
             }
 
-            if (isset(self::$spanOwners[$this->spanName]) && self::$spanOwners[$this->spanName] === $this->client) {
+            if (in_array($this->client, self::$spanOwners, true)) {
                 return;
             }
 
@@ -82,21 +84,42 @@ abstract class AbstractProfiler
                 return;
             }
 
+            $spanOpened = true;
             $this->client->startTraceSpan($this->spanName);
             self::$spanOwners[$this->spanName] = $this->client;
             $this->setDefaultAttributes();
             $this->started = true;
         } catch (\Throwable $throwable) {
             $this->started = false;
-            self::releaseSpan($this->spanName, $this->client);
+            if ($spanOpened) {
+                $this->discardTrace();
+            }
             $this->errorHandler->handle($throwable, 'start_profiling');
         }
     }
 
-    private static function releaseSpan(string $spanName, ?Perfbase $client): void
+    /**
+     * Gives up the span and clears whatever the extension still holds, so that
+     * nothing of this trace ends up in the next one.
+     */
+    private function discardTrace(bool $reset = true): void
     {
-        if ($client !== null && isset(self::$spanOwners[$spanName]) && self::$spanOwners[$spanName] === $client) {
-            unset(self::$spanOwners[$spanName]);
+        if ($this->client === null) {
+            return;
+        }
+
+        if (isset(self::$spanOwners[$this->spanName]) && self::$spanOwners[$this->spanName] === $this->client) {
+            unset(self::$spanOwners[$this->spanName]);
+        }
+
+        if (!$reset) {
+            return;
+        }
+
+        try {
+            $this->client->reset();
+        } catch (\Throwable $throwable) {
+            $this->errorHandler->handle($throwable, 'reset_trace');
         }
     }
 
@@ -105,6 +128,8 @@ abstract class AbstractProfiler
         if (!$this->started || $this->client === null) {
             return;
         }
+
+        $alreadyReset = false;
 
         try {
             foreach ($this->attributes as $key => $value) {
@@ -116,11 +141,12 @@ abstract class AbstractProfiler
             }
 
             if (!$this->shouldSubmitTrace()) {
-                $this->client->reset();
                 return;
             }
 
             $result = $this->client->submitTrace();
+            // The SDK resets after a successful upload and keeps the trace otherwise.
+            $alreadyReset = $result->isSuccess();
 
             if (!$result->isSuccess()) {
                 $this->errorHandler->handle(
@@ -136,7 +162,7 @@ abstract class AbstractProfiler
             $this->errorHandler->handle($throwable, 'stop_profiling');
         } finally {
             $this->started = false;
-            self::releaseSpan($this->spanName, $this->client);
+            $this->discardTrace(!$alreadyReset);
         }
     }
 
@@ -157,7 +183,9 @@ abstract class AbstractProfiler
 
     public function setException(\Throwable $throwable): void
     {
-        $this->setAttribute('exception', $throwable->getMessage());
+        // The class only: a message can hold personal data or secrets. The name
+        // of an anonymous class goes on with a NUL byte and a file path.
+        $this->setAttribute('exception', explode("\0", get_class($throwable))[0]);
     }
 
     public function setExitCode(int $exitCode): void

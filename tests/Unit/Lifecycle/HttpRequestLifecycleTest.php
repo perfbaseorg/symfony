@@ -143,7 +143,7 @@ class HttpRequestLifecycleTest extends TestCase
         $lifecycle->setException(new \RuntimeException('boom'));
         $lifecycle->stopProfiling();
 
-        self::assertSame('boom', $client->attributes['exception']);
+        self::assertSame(\RuntimeException::class, $client->attributes['exception']);
     }
 
     public function test_disallowed_http_status_code_is_not_submitted_by_default(): void
