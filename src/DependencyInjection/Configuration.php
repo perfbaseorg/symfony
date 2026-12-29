@@ -104,6 +104,42 @@ class Configuration implements ConfigurationInterface
                 ->end()
             ->end();
 
+        // Values are read when used, so that they can come from the environment.
+        $children
+            ->arrayNode('sending')
+                ->addDefaultsIfNotSet()
+                ->children()
+                    ->scalarNode('mode')->defaultValue('sync')->end()
+                    ->scalarNode('every_minutes')->defaultValue(1)->end()
+                    ->scalarNode('max_megabytes')->defaultValue(100)->end()
+                    ->scalarNode('max_age_hours')->defaultValue(24)->end()
+                    ->arrayNode('database')
+                        ->addDefaultsIfNotSet()
+                        ->children()
+                            ->scalarNode('connection')->defaultNull()->end()
+                            ->scalarNode('table')
+                                ->defaultValue('perfbase_traces')
+                                ->validate()
+                                    ->ifTrue(static function ($value): bool {
+                                        // It goes into SQL as it is.
+                                        return !is_string($value)
+                                            || preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $value) !== 1;
+                                    })
+                                    ->thenInvalid('The "perfbase.sending.database.table" option must be a table name.')
+                                ->end()
+                            ->end()
+                        ->end()
+                    ->end()
+                    ->arrayNode('file')
+                        ->addDefaultsIfNotSet()
+                        ->children()
+                            // Not under var/cache: cache:clear must not delete traces.
+                            ->scalarNode('path')->defaultValue('%kernel.project_dir%/var/perfbase')->end()
+                        ->end()
+                    ->end()
+                ->end()
+            ->end();
+
         return $treeBuilder;
     }
 }

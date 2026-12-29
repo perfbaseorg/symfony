@@ -1,3 +1,5 @@
+includes:
+    - phpstan.optional.php
 parameters:
     level: 8
     paths:
@@ -12,3 +14,12 @@ parameters:
         - '#Cannot call method defaultValue\(\) on Symfony\\Component\\Config\\Definition\\Builder\\NodeParentInterface\|null#'
         # Symfony 8.0.0 declares TreeBuilder as generic; later 8.x releases do not.
         - '#TreeBuilder does not specify its types#'
+        # Checks for what only one of the supported Doctrine DBAL or HttpClient releases has.
+        - message: '#Call to function (method_exists|array_key_exists)\(\) .+ will always evaluate to#'
+          paths:
+              - src/Buffer/DatabaseBuffer.php
+              - src/Buffer/Uploader.php
+        # symfony/scheduler and symfony/messenger are optional, and not there on Symfony 5.4.
+        - message: '#Symfony\\Component\\(Scheduler|Messenger)\\#'
+          paths:
+              - tests/Buffer/BundleTest.php

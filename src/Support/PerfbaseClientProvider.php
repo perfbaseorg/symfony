@@ -42,13 +42,7 @@ class PerfbaseClientProvider
         $this->initialized = true;
 
         try {
-            $sdkConfig = Config::fromArray([
-                'api_key' => (string) ($this->config['api_key'] ?? ''),
-                'api_url' => (string) ($this->config['api_url'] ?? 'https://ingress.perfbase.cloud'),
-                'flags' => (int) ($this->config['flags'] ?? 0),
-                'timeout' => (int) ($this->config['timeout'] ?? 10),
-                'proxy' => $this->normalizeProxy($this->config['proxy'] ?? null),
-            ]);
+            $sdkConfig = self::sdkConfig($this->config);
 
             $factory = $this->clientFactory;
             $client = $factory($sdkConfig);
@@ -67,9 +61,25 @@ class PerfbaseClientProvider
     }
 
     /**
+     * The SDK's configuration from the bundle's.
+     *
+     * @param array<string, mixed> $config
+     */
+    public static function sdkConfig(array $config): Config
+    {
+        return Config::fromArray([
+            'api_key' => (string) ($config['api_key'] ?? ''),
+            'api_url' => (string) ($config['api_url'] ?? 'https://ingress.perfbase.cloud'),
+            'flags' => (int) ($config['flags'] ?? 0),
+            'timeout' => (int) ($config['timeout'] ?? 10),
+            'proxy' => self::normalizeProxy($config['proxy'] ?? null),
+        ]);
+    }
+
+    /**
      * @param mixed $proxy
      */
-    private function normalizeProxy($proxy): ?string
+    private static function normalizeProxy($proxy): ?string
     {
         if (!is_string($proxy) || $proxy === '') {
             return null;

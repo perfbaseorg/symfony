@@ -125,6 +125,15 @@ jobs:
       - name: Pin Symfony version
         run: composer require --no-update symfony/config:${{ matrix.symfony-version }} symfony/console:${{ matrix.symfony-version }} symfony/dependency-injection:${{ matrix.symfony-version }} symfony/event-dispatcher:${{ matrix.symfony-version }} symfony/framework-bundle:${{ matrix.symfony-version }} symfony/http-kernel:${{ matrix.symfony-version }} symfony/routing:${{ matrix.symfony-version }} symfony/security-core:${{ matrix.symfony-version }}
 
+      # Kept in step with the rest: an older bridge does not fit a newer Symfony.
+      - name: Pin Symfony's development packages
+        run: composer require --no-update --dev symfony/doctrine-bridge:${{ matrix.symfony-version }} symfony/http-client:${{ matrix.symfony-version }} symfony/validator:${{ matrix.symfony-version }}
+
+      # Optional, for the schedule that sends buffered traces. Not on Symfony 5.4.
+      - name: Add Symfony Scheduler
+        if: matrix.symfony-version != '^5.4'
+        run: composer require --no-update --dev symfony/scheduler:${{ matrix.symfony-version }} symfony/messenger:${{ matrix.symfony-version }} symfony/clock:${{ matrix.symfony-version }}
+
       - name: Install dependencies
         env:
           COMPOSER_POLICY_ADVISORIES_BLOCK: ${{ matrix.allow-advisories && '0' || '1' }}

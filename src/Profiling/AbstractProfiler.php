@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Perfbase\Symfony\Profiling;
 
+use Perfbase\Symfony\Buffer\Sending;
 use Perfbase\Symfony\Support\PerfbaseClientProvider;
 use Perfbase\Symfony\Support\PerfbaseErrorHandler;
 use Perfbase\SDK\Perfbase;
@@ -26,6 +27,7 @@ abstract class AbstractProfiler
 
     private ?Perfbase $client = null;
     private bool $started = false;
+    private ?Sending $sending = null;
 
     /**
      * Span names currently owned by a profiling lifecycle, per process,
@@ -56,6 +58,14 @@ abstract class AbstractProfiler
         $this->config = $config;
         $this->environment = $environment;
         $this->appVersion = $appVersion;
+    }
+
+    /**
+     * The `perfbase.sending` settings; without them traces are sent at once.
+     */
+    public function setSending(?Sending $sending): void
+    {
+        $this->sending = $sending;
     }
 
     public function startProfiling(): void
@@ -141,6 +151,16 @@ abstract class AbstractProfiler
             }
 
             if (!$this->shouldSubmitTrace()) {
+                return;
+            }
+
+            $sending = $this->sending;
+            $buffer = $sending === null ? null : $sending->buffer();
+            if ($sending !== null && $buffer !== null) {
+                // record() leaves the extension empty, whatever happens.
+                $alreadyReset = true;
+                $sending->record($buffer, $this->client);
+
                 return;
             }
 

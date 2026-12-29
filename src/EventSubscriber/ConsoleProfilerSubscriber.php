@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Perfbase\Symfony\EventSubscriber;
 
+use Perfbase\Symfony\Buffer\Sending;
 use Perfbase\Symfony\Lifecycle\ConsoleCommandLifecycle;
 use Perfbase\Symfony\Support\PerfbaseClientProvider;
 use Perfbase\Symfony\Support\PerfbaseErrorHandler;
@@ -26,6 +27,7 @@ class ConsoleProfilerSubscriber implements EventSubscriberInterface
     private string $appVersion;
     private PerfbaseClientProvider $clientProvider;
     private PerfbaseErrorHandler $errorHandler;
+    private ?Sending $sending;
 
     /**
      * @param array<string, mixed> $config
@@ -35,13 +37,15 @@ class ConsoleProfilerSubscriber implements EventSubscriberInterface
         string $environment,
         string $appVersion,
         PerfbaseClientProvider $clientProvider,
-        PerfbaseErrorHandler $errorHandler
+        PerfbaseErrorHandler $errorHandler,
+        ?Sending $sending = null
     ) {
         $this->config = $config;
         $this->environment = $environment;
         $this->appVersion = $appVersion;
         $this->clientProvider = $clientProvider;
         $this->errorHandler = $errorHandler;
+        $this->sending = $sending;
     }
 
     /**
@@ -79,6 +83,7 @@ class ConsoleProfilerSubscriber implements EventSubscriberInterface
 
             $key = spl_object_id($event->getInput());
             $this->lifecycles[$key] = $lifecycle;
+            $lifecycle->setSending($this->sending);
             $lifecycle->startProfiling();
         } catch (\Throwable $throwable) {
             $this->errorHandler->handle($throwable, 'console_command');

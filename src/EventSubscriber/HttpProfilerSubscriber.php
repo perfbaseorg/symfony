@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Perfbase\Symfony\EventSubscriber;
 
+use Perfbase\Symfony\Buffer\Sending;
 use Perfbase\Symfony\Lifecycle\HttpRequestLifecycle;
 use Perfbase\Symfony\Support\PerfbaseClientProvider;
 use Perfbase\Symfony\Support\PerfbaseErrorHandler;
@@ -29,6 +30,7 @@ class HttpProfilerSubscriber implements EventSubscriberInterface
     private string $appVersion;
     private PerfbaseClientProvider $clientProvider;
     private PerfbaseErrorHandler $errorHandler;
+    private ?Sending $sending;
     private ?RouterInterface $router;
     private ?TokenStorageInterface $tokenStorage;
 
@@ -42,7 +44,8 @@ class HttpProfilerSubscriber implements EventSubscriberInterface
         PerfbaseClientProvider $clientProvider,
         PerfbaseErrorHandler $errorHandler,
         ?RouterInterface $router = null,
-        ?TokenStorageInterface $tokenStorage = null
+        ?TokenStorageInterface $tokenStorage = null,
+        ?Sending $sending = null
     ) {
         $this->config = $config;
         $this->environment = $environment;
@@ -51,6 +54,7 @@ class HttpProfilerSubscriber implements EventSubscriberInterface
         $this->errorHandler = $errorHandler;
         $this->router = $router;
         $this->tokenStorage = $tokenStorage;
+        $this->sending = $sending;
     }
 
     /**
@@ -93,6 +97,7 @@ class HttpProfilerSubscriber implements EventSubscriberInterface
                 $this->tokenStorage
             );
 
+            $lifecycle->setSending($this->sending);
             $lifecycle->startProfiling();
             $request->attributes->set(self::REQUEST_ATTRIBUTE, $lifecycle);
         } catch (\Throwable $throwable) {

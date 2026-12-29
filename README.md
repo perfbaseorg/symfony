@@ -30,6 +30,7 @@ Current production scope:
 - Configurable sampling
 - Include and exclude filters for HTTP and console contexts
 - Fail-open runtime behavior when profiling cannot start safely
+- Sending at once, or buffered in the database or in files and sent in bulk
 
 Out of scope in the current release:
 
@@ -42,7 +43,7 @@ Out of scope in the current release:
 
 - PHP `7.4` to `8.6`
 - Symfony `5.4` to `8.x`
-- [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk) `^1.9`
+- [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk) `^1.10`
 - The Perfbase native PHP extension installed and enabled
 
 ## Installation
@@ -119,6 +120,16 @@ perfbase:
   exclude:
     http: []
     console: ['messenger:consume']
+  sending:
+    mode: sync              # sync, database or file
+    every_minutes: 1        # how often symfony/scheduler sends; 0: you schedule it
+    max_megabytes: 100
+    max_age_hours: 24
+    database:
+      connection: null      # a DBAL connection; null is the default one
+      table: perfbase_traces
+    file:
+      path: '%kernel.project_dir%/var/perfbase'
 ```
 
 ### Configuration Reference
@@ -140,6 +151,13 @@ perfbase:
 | `exclude.http` | `string[]` | `[]` | HTTP deny-list filters |
 | `include.console` | `string[]` | `['*']` | Console allow-list filters |
 | `exclude.console` | `string[]` | `['messenger:consume']` | Console deny-list filters (long-running workers are excluded by default) |
+| `sending.mode` | `string` | `sync` | `sync`, `database` or `file`; see [Sending](#sending) |
+| `sending.every_minutes` | `int` | `1` | How often the schedule sends; `0` adds nothing to it |
+| `sending.max_megabytes` | `int` | `100` | Size of the buffer; when full, new traces are dropped |
+| `sending.max_age_hours` | `int` | `24` | Older traces are deleted unsent |
+| `sending.database.connection` | `string|null` | `null` | Doctrine DBAL connection name, or the id of a connection service |
+| `sending.database.table` | `string` | `perfbase_traces` | Name of the table |
+| `sending.file.path` | `string` | `var/perfbase` | Folder of the trace files; outside the web folder |
 
 ### Validation
 
@@ -192,6 +210,102 @@ perfbase:
       - 'messenger:consume'   # keep long-running workers excluded when overriding
       - 'cache:clear'
 ```
+
+## Sending
+
+By default a trace is sent when the request or command ends, so the request
+waits for the upload (under PHP-FPM the response has left by then, but the
+worker is still busy). Buffered sending only saves the trace; a command sends
+what is waiting, up to 100 traces in one request.
+
+| Mode | Choose it when | Setup |
+| --- | --- | --- |
+| `sync` (default) | you have little traffic, or no cron | none |
+| `database` | several servers share a database | Doctrine DBAL, a table, a scheduled command |
+| `file` | one server, or a few that each run their own cron | a scheduled command on **every** server |
+
+### `database`
+
+```bash
+composer require doctrine/doctrine-bundle   # if the application has no Doctrine
+```
+
+```yaml
+perfbase:
+  sending:
+    mode: database
+```
+
+Create the table. With Doctrine ORM and Migrations, `doctrine:migrations:diff`
+writes it into a migration for you. Without them:
+
+```bash
+php bin/console perfbase:setup              # creates it
+php bin/console perfbase:setup --dump-sql   # shows the SQL instead
+```
+
+A trace saved while your code has a transaction open on the same connection is
+part of that transaction: if you roll it back, the trace is gone too. A
+connection of its own (`sending.database.connection`) avoids that. That
+connection must not have `auto_commit: false`.
+
+### `file`
+
+```yaml
+perfbase:
+  sending:
+    mode: file
+```
+
+Traces are files in `var/perfbase`, readable by their owner only, and
+`cache:clear` leaves them alone. Run the sending command **as the same user as
+the application**, on every server. With deployments that switch release
+folders, make `var/perfbase` a shared folder, or what is waiting stays behind.
+
+### Scheduling
+
+With `symfony/scheduler` (Symfony 6.4 or newer), the bundle has a schedule
+called `perfbase`; keep a worker running for it:
+
+```bash
+composer require symfony/scheduler symfony/messenger
+php bin/console messenger:consume scheduler_perfbase
+```
+
+The schedule takes no lock, so that each server sends its own files.
+
+Without it, or with `sending.every_minutes: 0`, use cron:
+
+```cron
+* * * * * cd /path/to/your/app && php bin/console perfbase:sync --env=prod >> /dev/null 2>&1
+```
+
+### Commands
+
+```bash
+php bin/console perfbase:sync             # send what is waiting
+php bin/console perfbase:sync --dry-run   # only show how much is waiting
+php bin/console perfbase:clear            # delete it unsent (asks; --force to skip)
+```
+
+These three commands are never profiled.
+
+### Limits and failures
+
+| What happens | Result |
+| --- | --- |
+| The ingest is not reachable, the key is refused, or the monthly limit is reached | everything stays and is tried again at the next run |
+| The ingest refuses one trace for good (too large, damaged) | that trace is deleted and logged, the others go on |
+| A run is killed halfway | nothing is lost; a trace that had arrived can be sent twice. Its traces are free again after 2 minutes |
+| Two runs at the same time | no trace is taken by both |
+| The buffer is full (100 MB) | new traces are dropped, logged once an hour |
+| A trace is older than 24 hours | deleted unsent, the number is logged |
+| The database or disk fails while saving | that trace is lost, the request is not affected |
+
+A run stops after 50 seconds and leaves the rest for the next one. One upload
+may take 60 seconds; the `timeout` setting applies to connecting (older
+Symfony HttpClient releases cannot limit that alone, so there only the 60
+seconds apply).
 
 ## What Gets Profiled
 
@@ -354,10 +468,10 @@ and the lazy client boot path in [`PerfbaseClientProvider.php`](src/Support/Perf
 
 This package is intentionally thin.
 
-- It does not implement its own transport
-- It does not implement local buffering or retries
 - It does not build trace payloads itself
-- It delegates extension access and submission to `perfbase/php-sdk`
+- It delegates extension access to `perfbase/php-sdk`, and submission too in `sync` mode
+- Buffered sending lives here: [`src/Buffer/`](src/Buffer), with Symfony's HTTP
+  client when it is there and ext-curl otherwise
 
 Primary runtime pieces:
 
@@ -380,7 +494,6 @@ This release does not currently provide:
 - Messenger worker instrumentation
 - profiling for Symfony subrequests
 - request body or response body capture
-- local buffering or offline delivery modes
 - Symfony Web Profiler toolbar integration
 
 If Messenger support is added later, it should be implemented as a separate

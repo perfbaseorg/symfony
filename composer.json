@@ -34,9 +34,15 @@
     "symfony/security-core": "^5.4|^6.0|^7.0|^8.0"
   },
   "require-dev": {
+    "doctrine/dbal": "^2.13|^3.0|^4.0",
+    "doctrine/doctrine-bundle": "^2.11|^3.0",
+    "doctrine/orm": "^2.14|^3.0",
     "mockery/mockery": "^1.6",
     "phpstan/phpstan": "^2.1",
-    "phpunit/phpunit": "^9.6.34"
+    "phpunit/phpunit": "^9.6.34",
+    "symfony/http-client": "^5.4|^6.0|^7.0|^8.0",
+    "symfony/doctrine-bridge": "^5.4|^6.0|^7.0|^8.0",
+    "symfony/validator": "^5.4|^6.0|^7.0|^8.0"
   },
   "autoload": {
     "psr-4": {
@@ -61,5 +67,10 @@
   },
   "config": {
     "sort-packages": true
+  },
+  "suggest": {
+    "doctrine/doctrine-bundle": "For the \"database\" sending mode (Doctrine DBAL)",
+    "symfony/http-client": "Sends buffered traces; without it the package uses ext-curl",
+    "symfony/scheduler": "Runs perfbase:sync from a Messenger worker instead of cron"
   }
 }
