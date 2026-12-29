@@ -9,4 +9,5 @@
   behaves as before.
 - Commands `perfbase:sync`, `perfbase:clear` and `perfbase:setup`.
 - Command `perfbase:show` prints what a trace holds without sending it.
+- Requires `perfbase/php-sdk` `^1.11`. With the default flags, the list of running programs is no longer recorded, and the description of the server has a flag of its own, `TrackHost`, which is on.
 - A `perfbase` schedule when `symfony/scheduler` is installed.

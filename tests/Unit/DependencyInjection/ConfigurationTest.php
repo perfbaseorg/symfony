@@ -30,6 +30,13 @@ class ConfigurationTest extends TestCase
         self::assertSame(['messenger:consume'], $config['exclude']['console']);
     }
 
+    public function test_default_flags_leave_out_the_process_list_and_describe_the_server(): void
+    {
+        $config = (new Processor())->processConfiguration(new Configuration(), [[]]);
+
+        self::assertSame(33028193, $config['flags']);
+    }
+
     public function test_configuration_accepts_custom_values(): void
     {
         $processor = new Processor();

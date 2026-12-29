@@ -43,7 +43,7 @@ Out of scope in the current release:
 
 - PHP `7.4` to `8.6`
 - Symfony `5.4` to `8.x`
-- [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk) `^1.10`
+- [`perfbase/php-sdk`](https://packagist.org/packages/perfbase/php-sdk) `^1.11`
 - The Perfbase native PHP extension installed and enabled
 
 ## Installation
@@ -158,6 +158,8 @@ perfbase:
 | `sending.database.connection` | `string|null` | `null` | Doctrine DBAL connection name, or the id of a connection service |
 | `sending.database.table` | `string` | `perfbase_traces` | Name of the table |
 | `sending.file.path` | `string` | `var/perfbase` | Folder of the trace files; outside the web folder |
+
+The default flags leave out `TrackCpuTime`, `TrackMemoryAllocation` and `TrackProcessList`, the list of running programs. `TrackHost`, on by default, records a description of the server: host name, kernel, processors, memory and disks.
 
 ### Validation
 
