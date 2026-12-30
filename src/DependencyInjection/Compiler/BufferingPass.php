@@ -28,7 +28,7 @@ class BufferingPass implements CompilerPassInterface
             return;
         }
 
-        /** @var array{sending: array{mode: mixed, database: array{connection: mixed, table: string}}} $config */
+        /** @var array{sending: array{mode: mixed, database: array{connection: mixed}}} $config */
         $config = $container->getParameter('perfbase.config');
         $settings = $config['sending'];
 
@@ -41,15 +41,16 @@ class BufferingPass implements CompilerPassInterface
             if (class_exists(\Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs::class)) {
                 $container->setDefinition(SchemaListener::class, (new Definition(SchemaListener::class, [
                     new Reference(Sending::class),
-                    $settings['database']['table'],
                     self::lazy($connection),
                 ]))->addTag('doctrine.event_listener', ['event' => 'postGenerateSchema']));
             }
         } elseif ($settings['mode'] === Sending::DATABASE) {
             // A mode from an environment variable is not known here; it is checked when used.
+            // The connection cannot come from one: its service is chosen now.
+            $name = $container->resolveEnvPlaceholders((string) $settings['database']['connection']);
             throw new LogicException(
                 'perfbase.sending.mode is "database" but there is no Doctrine DBAL connection'
-                . ($settings['database']['connection'] ? ' named "' . $settings['database']['connection'] . '"' : '')
+                . ($name !== '' ? ' named "' . $name . '"' : '')
                 . '. Run "composer require doctrine/doctrine-bundle" and configure doctrine.dbal,'
                 . ' or use the mode "file" or "sync".'
             );

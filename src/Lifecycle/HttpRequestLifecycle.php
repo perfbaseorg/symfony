@@ -69,7 +69,7 @@ class HttpRequestLifecycle extends AbstractProfiler
 
         return FilterMatcher::passesFilters(
             $this->getRequestComponents(),
-            $this->normalizeFilters($this->config['include']['http'] ?? ['*']),
+            $this->normalizeFilters($this->config['include']['http'] ?? ['*'], ['*']),
             $this->normalizeFilters($this->config['exclude']['http'] ?? [])
         );
     }
@@ -90,9 +90,9 @@ class HttpRequestLifecycle extends AbstractProfiler
 
         $this->setAttributes($attributes);
 
-        $userIdentifier = $this->resolveUserIdentifier();
-        if ($userIdentifier !== null && $userIdentifier !== '') {
-            $this->setAttribute('user_id', $userIdentifier);
+        $userId = $this->resolveUserId();
+        if ($userId !== null) {
+            $this->setAttribute('user_id', $userId);
         }
     }
 
@@ -158,7 +158,11 @@ class HttpRequestLifecycle extends AbstractProfiler
         return $path === '' ? '/' : $path;
     }
 
-    private function resolveUserIdentifier(): ?string
+    /**
+     * The id of the logged-in user, or else the identifier they log in with,
+     * but never an e-mail address: that is personal data.
+     */
+    private function resolveUserId(): ?string
     {
         if ($this->tokenStorage === null) {
             return null;
@@ -175,7 +179,40 @@ class HttpRequestLifecycle extends AbstractProfiler
             return null;
         }
 
-        return $user->getUserIdentifier();
+        // Both are the application's code. When one fails, the trace goes on without it.
+        try {
+            // Only a public getId(): anything else could end in a __call().
+            $id = method_exists($user, 'getId') && (new \ReflectionMethod($user, 'getId'))->isPublic()
+                ? self::usableUserId($user->getId())
+                : null;
+        } catch (\Throwable $throwable) {
+            $id = null;
+        }
+
+        if ($id !== null) {
+            return $id;
+        }
+
+        try {
+            return self::usableUserId($user->getUserIdentifier());
+        } catch (\Throwable $throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param mixed $id
+     */
+    private static function usableUserId($id): ?string
+    {
+        // Objects are ids such as Symfony's Uuid and Ulid.
+        if (!is_int($id) && !is_string($id) && !(is_object($id) && method_exists($id, '__toString'))) {
+            return null;
+        }
+
+        $id = (string) $id;
+
+        return $id === '' || preg_match('/[^\s@]@[^\s@]/', $id) === 1 ? null : $id;
     }
 
     /**

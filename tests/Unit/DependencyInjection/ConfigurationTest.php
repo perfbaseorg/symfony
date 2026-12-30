@@ -130,4 +130,38 @@ class ConfigurationTest extends TestCase
             'profile_http_status_codes' => [99],
         ]]);
     }
+
+    /**
+     * @return array<string, array{array<string, mixed>, string}>
+     */
+    public static function wrongFixedValues(): array
+    {
+        return [
+            'no URL' => [['api_url' => 'not-a-url'], 'The "perfbase.api_url" option must be a valid URL.'],
+            'empty URL' => [['api_url' => ''], 'The "perfbase.api_url" option must be a valid URL.'],
+            'no proxy URL' => [['proxy' => 'not-a-url'], 'The "perfbase.proxy" option must be null or a valid URL.'],
+            'a word as sample rate' => [['sample_rate' => 'often'], 'The "perfbase.sample_rate" option'],
+            'a negative sample rate' => [['sample_rate' => -0.1], 'The "perfbase.sample_rate" option'],
+            'a word as timeout' => [['timeout' => 'long'], 'The "perfbase.timeout" option'],
+            'negative flags' => [['flags' => -1], 'The "perfbase.flags" option'],
+            'a list as key' => [['api_key' => ['key']], 'The "perfbase.api_key" option'],
+            'a list as mode' => [['sending' => ['mode' => ['file']]], 'The "perfbase.sending.mode" option'],
+            'SQL as table' => [
+                ['sending' => ['database' => ['table' => 'traces; drop table users']]],
+                'The "perfbase.sending.database.table" option must be a table name.',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider wrongFixedValues
+     * @param array<string, mixed> $values
+     */
+    public function test_wrong_fixed_values_are_refused_by_name(array $values, string $message): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage($message);
+
+        (new Processor())->processConfiguration(new Configuration(), [$values]);
+    }
 }

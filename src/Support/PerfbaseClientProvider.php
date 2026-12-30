@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Perfbase\Symfony\Support;
 
 use Perfbase\SDK\Config;
+use Perfbase\SDK\FeatureFlags;
 use Perfbase\SDK\Perfbase;
 
 class PerfbaseClientProvider
 {
+    private const DEFAULT_API_URL = 'https://ingress.perfbase.cloud';
+
     /** @var array<string, mixed> */
     private array $config;
 
@@ -61,7 +64,8 @@ class PerfbaseClientProvider
     }
 
     /**
-     * The SDK's configuration from the bundle's.
+     * The SDK's configuration from the bundle's. A value from an environment
+     * variable is a string, and the default counts when it is empty.
      *
      * @param array<string, mixed> $config
      */
@@ -69,11 +73,33 @@ class PerfbaseClientProvider
     {
         return Config::fromArray([
             'api_key' => (string) ($config['api_key'] ?? ''),
-            'api_url' => (string) ($config['api_url'] ?? 'https://ingress.perfbase.cloud'),
-            'flags' => (int) ($config['flags'] ?? 0),
-            'timeout' => (int) ($config['timeout'] ?? 10),
+            'api_url' => (string) ($config['api_url'] ?? '') ?: self::DEFAULT_API_URL,
+            'flags' => self::wholeNumber($config, 'flags', array_key_exists('flags', $config) ? FeatureFlags::DefaultFlags : 0),
+            'timeout' => self::wholeNumber($config, 'timeout', 10),
             'proxy' => self::normalizeProxy($config['proxy'] ?? null),
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private static function wholeNumber(array $config, string $key, int $default): int
+    {
+        $value = $config[$key] ?? '';
+        if ($value === '') {
+            return $default;
+        }
+
+        $number = filter_var($value, FILTER_VALIDATE_INT);
+        if ($number === false) {
+            throw new \RuntimeException(sprintf(
+                'Configured perfbase %s must be a whole number, not %s.',
+                $key,
+                (string) json_encode($value)
+            ));
+        }
+
+        return $number;
     }
 
     /**

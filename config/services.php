@@ -9,11 +9,13 @@ use Perfbase\Symfony\Command\ShowCommand;
 use Perfbase\Symfony\Command\SyncCommand;
 use Perfbase\Symfony\EventSubscriber\ConsoleProfilerSubscriber;
 use Perfbase\Symfony\EventSubscriber\HttpProfilerSubscriber;
+use Perfbase\Symfony\EventSubscriber\SubscriberFactory;
 use Perfbase\Symfony\Support\PerfbaseClientProvider;
 use Perfbase\Symfony\Support\PerfbaseErrorHandler;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
 
 return static function (ContainerConfigurator $configurator): void {
     $services = $configurator->services()
@@ -47,7 +49,20 @@ return static function (ContainerConfigurator $configurator): void {
             ->tag('console.command', ['command' => $name]);
     }
 
+    // SubscriberFactory makes these two from the ones below. The extension sets
+    // $debug and $logErrors.
     $services->set(HttpProfilerSubscriber::class)
+        ->autowire(false)
+        ->factory([SubscriberFactory::class, 'http'])
+        ->arg('$subscriber', service_closure('perfbase.http_subscriber'));
+
+    $services->set(ConsoleProfilerSubscriber::class)
+        ->autowire(false)
+        ->factory([SubscriberFactory::class, 'console'])
+        ->arg('$subscriber', service_closure('perfbase.console_subscriber'));
+
+    $services->set('perfbase.http_subscriber', HttpProfilerSubscriber::class)
+        ->autoconfigure(false)
         ->arg('$config', param('perfbase.config'))
         ->arg('$environment', param('kernel.environment'))
         ->arg('$appVersion', param('perfbase.app_version'))
@@ -55,7 +70,8 @@ return static function (ContainerConfigurator $configurator): void {
         ->arg('$tokenStorage', service('security.token_storage')->nullOnInvalid())
         ->arg('$sending', service(Sending::class));
 
-    $services->set(ConsoleProfilerSubscriber::class)
+    $services->set('perfbase.console_subscriber', ConsoleProfilerSubscriber::class)
+        ->autoconfigure(false)
         ->arg('$config', param('perfbase.config'))
         ->arg('$environment', param('kernel.environment'))
         ->arg('$appVersion', param('perfbase.app_version'))

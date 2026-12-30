@@ -8,11 +8,14 @@ use Perfbase\Symfony\Lifecycle\HttpRequestLifecycle;
 use Perfbase\Symfony\Support\PerfbaseClientProvider;
 use Perfbase\Symfony\Support\PerfbaseErrorHandler;
 use Perfbase\Symfony\Tests\Fixtures\RecordingPerfbaseClient;
+use Perfbase\Symfony\Tests\Fixtures\TestUser;
+use Perfbase\Symfony\Tests\Fixtures\TestUserWithoutId;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 class HttpRequestLifecycleTest extends TestCase
 {
@@ -58,7 +61,7 @@ class HttpRequestLifecycleTest extends TestCase
             $this->config(),
             'test',
             '1.2.3',
-            $this->makeTokenStorage('user-123')
+            $this->makeTokenStorage(new InMemoryUser('user-123', 'password'))
         );
 
         $lifecycle->startProfiling();
@@ -73,6 +76,136 @@ class HttpRequestLifecycleTest extends TestCase
         self::assertSame('201', $client->attributes['http_status_code']);
         self::assertSame('user-123', $client->attributes['user_id']);
         self::assertSame('http', $client->attributes['source']);
+    }
+
+    /**
+     * @return array<string, array{UserInterface, string|null}>
+     */
+    public static function users(): array
+    {
+        $id = static function (string $value): object {
+            return new class ($value) {
+                private string $value;
+
+                public function __construct(string $value)
+                {
+                    $this->value = $value;
+                }
+
+                public function __toString(): string
+                {
+                    return $this->value;
+                }
+            };
+        };
+
+        return [
+            'a number' => [new TestUser(42), '42'],
+            'the number 0' => [new TestUser(0), '0'],
+            'text' => [new TestUser('customer-7'), 'customer-7'],
+            'a UUID object' => [
+                new TestUser($id('0190d5f1-7c1e-7e10-8f8a-2f6f0f8f1b11')),
+                '0190d5f1-7c1e-7e10-8f8a-2f6f0f8f1b11',
+            ],
+            'an id beats a login name' => [new TestUser(42, 'jane'), '42'],
+            'no id yet' => [new TestUser(null, 'jane'), 'jane'],
+            'an empty id' => [new TestUser('', 'jane'), 'jane'],
+            'an id that is a list' => [new TestUser([1], 'jane'), 'jane'],
+            'no id and an e-mail address' => [new TestUser(null), null],
+            'an e-mail address as id' => [new TestUser('jane@example.com'), null],
+            'an e-mail address in an object' => [new TestUser($id('jane@example.com')), null],
+            'an e-mail address without a dot' => [new TestUser(null, 'jane@localhost'), null],
+            'getId() fails' => [new TestUser(new \LogicException('no id')), null],
+            'getId() fails, with a login name' => [new TestUser(new \LogicException('no id'), 'jane'), 'jane'],
+            'without getId()' => [new InMemoryUser('jane', null), 'jane'],
+            'without getId(), an e-mail address' => [new InMemoryUser('jane@example.com', null), null],
+        ];
+    }
+
+    /**
+     * @dataProvider users
+     */
+    public function test_user_id_is_an_id_and_never_an_email_address(UserInterface $user, ?string $expected): void
+    {
+        $client = new RecordingPerfbaseClient();
+        $lifecycle = new HttpRequestLifecycle(
+            Request::create('/articles/42', 'GET'),
+            '/articles/{id}',
+            'app_article',
+            null,
+            $this->makeProvider($client),
+            // Nothing may be thrown in debug mode either.
+            new PerfbaseErrorHandler(true, true),
+            $this->config(),
+            'test',
+            '1.2.3',
+            $this->makeTokenStorage($user)
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->stopProfiling();
+
+        self::assertSame(1, $client->submitCalls);
+        self::assertSame($expected, $client->attributes['user_id'] ?? null);
+        self::assertStringNotContainsString('jane@', implode(' ', $client->attributes));
+    }
+
+    public function test_a_get_id_that_is_not_public_is_not_called(): void
+    {
+        $user = new class ('jane') extends TestUserWithoutId {
+            /** @param array<mixed> $arguments */
+            public function __call(string $name, array $arguments): string
+            {
+                return 'from __call';
+            }
+
+            protected function getId(): int
+            {
+                return 42;
+            }
+        };
+        $client = new RecordingPerfbaseClient();
+        $lifecycle = new HttpRequestLifecycle(
+            Request::create('/articles/42', 'GET'),
+            null,
+            null,
+            null,
+            $this->makeProvider($client),
+            new PerfbaseErrorHandler(true, true),
+            $this->config(),
+            'test',
+            '1.2.3',
+            $this->makeTokenStorage($user)
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->stopProfiling();
+
+        self::assertSame('jane', $client->attributes['user_id']);
+    }
+
+    public function test_empty_filters_from_the_environment_give_the_default(): void
+    {
+        $client = new RecordingPerfbaseClient();
+        $config = $this->config();
+        $config['include']['http'] = [''];
+
+        $lifecycle = new HttpRequestLifecycle(
+            Request::create('/articles/42', 'GET'),
+            null,
+            null,
+            null,
+            $this->makeProvider($client),
+            new PerfbaseErrorHandler(false, false),
+            $config,
+            'test',
+            '1.2.3'
+        );
+
+        $lifecycle->startProfiling();
+        $lifecycle->stopProfiling();
+
+        self::assertSame(1, $client->submitCalls);
     }
 
     public function test_excluded_http_request_is_not_profiled(): void
@@ -296,10 +429,10 @@ class HttpRequestLifecycleTest extends TestCase
         ];
     }
 
-    private function makeTokenStorage(string $userId): TokenStorageInterface
+    private function makeTokenStorage(UserInterface $user): TokenStorageInterface
     {
         $token = $this->createMock(TokenInterface::class);
-        $token->method('getUser')->willReturn(new InMemoryUser($userId, 'password'));
+        $token->method('getUser')->willReturn($user);
 
         $tokenStorage = $this->createMock(TokenStorageInterface::class);
         $tokenStorage->method('getToken')->willReturn($token);

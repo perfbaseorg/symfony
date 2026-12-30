@@ -15,24 +15,25 @@ use Perfbase\Symfony\Buffer\Sending;
 class SchemaListener
 {
     private Sending $sending;
-    private string $table;
     private \Closure $connection;
 
-    public function __construct(Sending $sending, string $table, \Closure $connection)
+    public function __construct(Sending $sending, \Closure $connection)
     {
         $this->sending = $sending;
-        $this->table = $table;
         $this->connection = $connection;
     }
 
     public function postGenerateSchema(GenerateSchemaEventArgs $event): void
     {
+        $table = $this->sending->table();
+
         if (
-            $this->sending->mode() === Sending::DATABASE
+            $table !== null
+            && $this->sending->mode() === Sending::DATABASE
             && $event->getEntityManager()->getConnection() === ($this->connection)()
-            && !$event->getSchema()->hasTable($this->table)
+            && !$event->getSchema()->hasTable($table)
         ) {
-            DatabaseBuffer::defineTable($event->getSchema(), $this->table);
+            DatabaseBuffer::defineTable($event->getSchema(), $table);
         }
     }
 }
