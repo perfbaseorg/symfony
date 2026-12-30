@@ -57,7 +57,7 @@ composer require perfbase/symfony
 Install the Perfbase PHP extension if it is not already available:
 
 ```bash
-bash -c "$(curl -fsSL https://cdn.perfbase.com/install.sh)"
+curl -fsSL https://cdn.perfbase.com/install.sh | bash
 ```
 
 Restart PHP-FPM, Apache, RoadRunner, Swoole, or any other long-lived PHP
