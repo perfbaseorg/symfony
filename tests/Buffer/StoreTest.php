@@ -342,6 +342,29 @@ class StoreTest extends BufferTestCase
         self::assertStringContainsString('must be an absolute path', $this->logger->lines[0]);
     }
 
+    /** @return array<string, array{string, string, int}> */
+    public static function wrongNumbers(): array
+    {
+        return [
+            'max_megabytes' => ['max_megabytes', 'maxBytes', 100 * 1048576],
+            'max_age_hours' => ['max_age_hours', 'maxAgeSeconds', 86400],
+            'every_minutes' => ['every_minutes', 'everyMinutes', 1],
+        ];
+    }
+
+    /**
+     * @dataProvider wrongNumbers
+     */
+    public function testAWordForANumberIsReportedAndTheDefaultCounts(string $setting, string $method, int $default): void
+    {
+        $this->settings = [$setting => 'many'];
+        $sending = $this->sending();
+
+        self::assertSame($default, $sending->$method());
+        self::assertCount(1, $this->logger->lines);
+        self::assertStringContainsString('perfbase.sending.' . $setting . ' must be a number', $this->logger->lines[0]);
+    }
+
     /**
      * @dataProvider stores
      */

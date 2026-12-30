@@ -48,8 +48,8 @@ class ConsoleCommandLifecycle extends AbstractProfiler
 
         return FilterMatcher::passesFilters(
             [$this->command],
-            $this->normalizeFilters($this->config['include']['console'] ?? ['*']),
-            $this->normalizeFilters($this->config['exclude']['console'] ?? [])
+            $this->normalizeFilters($this->config['include']['console'] ?? ['*'], ['*']),
+            $this->normalizeFilters($this->config['exclude']['console'] ?? [], ['messenger:consume'])
         );
     }
 

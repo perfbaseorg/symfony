@@ -122,6 +122,75 @@ class PerfbaseClientProviderTest extends TestCase
         self::assertNull($this->getConfigValue($capturedConfig, 'proxy'));
     }
 
+    public function test_text_from_environment_variables_is_read(): void
+    {
+        $config = PerfbaseClientProvider::sdkConfig([
+            'api_key' => 'test-key',
+            'api_url' => 'https://receiver.perfbase.local',
+            'flags' => '8',
+            'timeout' => '3',
+            'proxy' => 'http://proxy.local:8080',
+        ]);
+
+        self::assertSame('https://receiver.perfbase.local', $config->getApiUrl());
+        self::assertSame(8, $config->getFlags());
+        self::assertSame(3, $config->getTimeout());
+        self::assertSame('http://proxy.local:8080', $config->getProxy());
+    }
+
+    /**
+     * @return array<string, array{string|null}>
+     */
+    public static function emptyValues(): array
+    {
+        return ['empty' => [''], 'not set, with default::' => [null]];
+    }
+
+    /**
+     * @dataProvider emptyValues
+     */
+    public function test_empty_environment_variables_give_the_defaults(?string $empty): void
+    {
+        $config = PerfbaseClientProvider::sdkConfig([
+            'api_key' => 'test-key',
+            'api_url' => $empty,
+            'flags' => $empty,
+            'timeout' => $empty,
+            'proxy' => $empty,
+        ]);
+
+        self::assertSame('https://ingress.perfbase.cloud', $config->getApiUrl());
+        self::assertSame(\Perfbase\SDK\FeatureFlags::DefaultFlags, $config->getFlags());
+        self::assertSame(10, $config->getTimeout());
+        self::assertNull($config->getProxy());
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, string}>
+     */
+    public static function wrongValues(): array
+    {
+        return [
+            'timeout' => [['timeout' => '10s'], 'perfbase timeout must be a whole number, not "10s"'],
+            'flags' => [['flags' => 'all'], 'perfbase flags must be a whole number, not "all"'],
+            'api_url' => [['api_url' => 'not-a-url'], 'API URL is not valid'],
+        ];
+    }
+
+    /**
+     * @dataProvider wrongValues
+     * @param array<string, string> $values
+     */
+    public function test_wrong_environment_variables_are_explained_and_degrade_to_null(array $values, string $message): void
+    {
+        $config = $values + ['api_key' => 'test-key'];
+
+        self::assertNull((new PerfbaseClientProvider($config, new PerfbaseErrorHandler(false, false)))->getClient());
+
+        $this->expectExceptionMessage($message);
+        PerfbaseClientProvider::sdkConfig($config);
+    }
+
     public function test_default_factory_can_boot_real_sdk_client(): void
     {
         if (!extension_loaded('perfbase')) {

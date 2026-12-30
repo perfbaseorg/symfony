@@ -250,18 +250,24 @@ abstract class AbstractProfiler
     }
 
     /**
+     * Entries from environment variables can be empty: when none is left, the
+     * default counts. A list that is empty in the configuration stays empty.
+     *
      * @param mixed $filters
+     * @param array<string> $default
      * @return array<string>
      */
-    protected function normalizeFilters($filters): array
+    protected function normalizeFilters($filters, array $default = []): array
     {
         if (!is_array($filters)) {
             return [];
         }
 
-        return array_values(array_filter($filters, static function ($filter): bool {
+        $normalized = array_values(array_filter($filters, static function ($filter): bool {
             return is_string($filter) && $filter !== '';
         }));
+
+        return $normalized === [] && $filters !== [] ? $default : $normalized;
     }
 
     protected function setDefaultAttributes(): void
@@ -277,6 +283,11 @@ abstract class AbstractProfiler
     protected function passesSampleRateCheck(): bool
     {
         $sampleRate = $this->config['sample_rate'] ?? 0.1;
+
+        // An environment variable that is empty.
+        if ($sampleRate === '') {
+            $sampleRate = 0.1;
+        }
 
         if (!is_numeric($sampleRate)) {
             throw new \RuntimeException('Configured perfbase sample_rate must be numeric.');

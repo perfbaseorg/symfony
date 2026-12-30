@@ -161,9 +161,39 @@ perfbase:
 
 The default flags leave out `TrackCpuTime`, `TrackMemoryAllocation` and `TrackProcessList`, the list of running programs. `TrackHost`, on by default, records a description of the server: host name, kernel, processors, memory and disks.
 
+### Environment Variables
+
+Every option can come from an environment variable, except
+`sending.database.connection` and `profile_http_status_codes`:
+
+```yaml
+perfbase:
+  enabled: '%env(bool:PERFBASE_ENABLED)%'
+  api_key: '%env(PERFBASE_API_KEY)%'
+  api_url: '%env(PERFBASE_API_URL)%'
+  sample_rate: '%env(PERFBASE_SAMPLE_RATE)%'
+  timeout: '%env(PERFBASE_TIMEOUT)%'
+  sending:
+    mode: '%env(PERFBASE_SENDING_MODE)%'
+```
+
+- `enabled`, `debug` and `log_errors` need `bool:`. An empty variable is `false`.
+- The numbers need no processor: the bundle reads them itself. `float:` and
+  `int:` work too, but Symfony refuses an empty variable with them.
+- `include` and `exclude` take a variable per entry, not for a whole list.
+- An empty variable gives the default of the option, except for `api_key`,
+  which has none.
+- A variable that may be missing needs `default::`, as in
+  `'%env(default::PERFBASE_API_URL)%'`. It then counts as empty.
+
+What a variable holds is only known at run time. If it is wrong or missing, the
+bundle writes the reason to the log and the application goes on without
+profiling. A wrong value under `sending` is logged too; the traces are then
+sent with the default of that option or in the mode `sync`.
+
 ### Validation
 
-Invalid configuration fails during Symfony config processing.
+Invalid fixed values fail during Symfony config processing.
 
 The bundle validates:
 
@@ -175,6 +205,7 @@ The bundle validates:
 - `timeout` must be at least `1`
 - `flags` must be non-negative
 - filter entries cannot be empty strings
+- `sending.database.table` must be a table name
 
 ### Environment and App Version
 
@@ -350,11 +381,30 @@ HTTP attributes include:
 - `http_status_code`
 - `user_ip`
 - `user_agent`
-- `user_id` when a Symfony security token exposes one
+- `user_id` when somebody is logged in; see [User ID](#user-id)
 - `environment`
 - `app_version`
 - `hostname`
 - `php_version`
+
+#### User ID
+
+`user_id` is what the public method `getId()` of your user class returns: a
+number, a text, or an object such as a `Uuid`. Without one it is the user
+identifier of Symfony. An e-mail address is never sent: if there is nothing
+else, the trace has no `user_id`.
+
+In that case you can set a value yourself, in a controller or a listener. It
+is ignored when the request is not recorded:
+
+```php
+if (function_exists('perfbase_set_attribute')) {
+    perfbase_set_attribute('user_id', $customerNumber);
+}
+```
+
+A value the bundle finds itself is written when the request ends and replaces
+yours.
 
 ### Console Commands
 
@@ -473,6 +523,7 @@ The bundle is designed to fail open.
 - In normal production mode, profiling failures do not break requests or commands
 - If `log_errors=true`, failures are logged
 - If `debug=true`, profiling exceptions are re-thrown
+- An environment variable that is missing or cannot be read switches profiling off and is logged
 - A trace that could not be submitted is discarded, so none of it ends up in the next one
 
 This behavior is implemented by [`PerfbaseErrorHandler.php`](src/Support/PerfbaseErrorHandler.php)

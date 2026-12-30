@@ -110,6 +110,26 @@ class AbstractProfilerTest extends TestCase
         $profiler->startProfiling();
     }
 
+    public function test_an_empty_sample_rate_is_the_default_one(): void
+    {
+        mt_srand(1);
+        $client = new RecordingPerfbaseClient();
+
+        for ($i = 0; $i < 300; $i++) {
+            $profiler = new TestProfiler(
+                $this->makeProvider($client),
+                new PerfbaseErrorHandler(true, true),
+                ['sample_rate' => '']
+            );
+            $profiler->startProfiling();
+            $profiler->stopProfiling();
+        }
+        mt_srand();
+
+        self::assertGreaterThan(0, $client->submitCalls);
+        self::assertLessThan(100, $client->submitCalls);
+    }
+
     public function test_stop_profiling_noops_when_not_started(): void
     {
         $client = new RecordingPerfbaseClient();

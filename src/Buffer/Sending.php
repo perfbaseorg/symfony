@@ -90,7 +90,7 @@ class Sending
         }
 
         if ($mode === self::FILE) {
-            $path = $this->setting('path', 'file');
+            $path = $this->setting('path', 'file') ?: $this->setting('default_path', 'file');
             // A relative path would be inside the web folder for a web request.
             if (!is_string($path) || preg_match('~^([/\\\\]|[A-Za-z]:|[a-z]+://)~', $path) !== 1) {
                 $this->misconfigured('perfbase.sending.file.path must be an absolute path, using sync.');
@@ -115,9 +115,40 @@ class Sending
             return null;
         }
 
-        $table = $this->setting('table', 'database');
+        $table = $this->table();
+        if ($table === null) {
+            $this->misconfigured('perfbase.sending.database.table must be a table name, using sync.');
 
-        return new DatabaseBuffer($this, $connection, is_string($table) && $table !== '' ? $table : 'perfbase_traces');
+            return null;
+        }
+
+        return new DatabaseBuffer($this, $connection, $table);
+    }
+
+    /**
+     * The table of the mode `database`, or null when the setting is no table name.
+     */
+    public function table(): ?string
+    {
+        $table = $this->setting('table', 'database') ?? '';
+
+        if ($table === '') {
+            return 'perfbase_traces';
+        }
+
+        return self::isTableName($table) ? $table : null;
+    }
+
+    /**
+     * It goes into SQL as it is.
+     *
+     * @internal
+     * @param mixed $table
+     * @phpstan-assert-if-true string $table
+     */
+    public static function isTableName($table): bool
+    {
+        return is_string($table) && preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $table) === 1;
     }
 
     /**
@@ -163,9 +194,19 @@ class Sending
      */
     public function everyMinutes(): int
     {
-        $every = $this->setting('every_minutes');
+        $every = $this->setting('every_minutes') ?? '';
 
-        return is_numeric($every) && $every > 0 ? (int) ceil((float) $every) : 0;
+        if ($every === '') {
+            return 1;
+        }
+
+        if (!is_numeric($every)) {
+            $this->misconfigured('perfbase.sending.every_minutes must be a number, using 1.');
+
+            return 1;
+        }
+
+        return $every > 0 ? (int) ceil((float) $every) : 0;
     }
 
     public function maxBytes(): int
@@ -262,9 +303,18 @@ class Sending
 
     private function positive(string $key, int $default): float
     {
-        $value = $this->setting($key);
+        $value = $this->setting($key) ?? '';
 
-        return is_numeric($value) && $value > 0 ? (float) $value : (float) $default;
+        if (is_numeric($value) && $value > 0) {
+            return (float) $value;
+        }
+
+        // Empty is an environment variable without a value.
+        if ($value !== '') {
+            $this->misconfigured(sprintf('perfbase.sending.%s must be a number above 0, using %d.', $key, $default));
+        }
+
+        return (float) $default;
     }
 
     /**

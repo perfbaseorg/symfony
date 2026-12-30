@@ -35,14 +35,15 @@ class ConsoleProfilerSubscriber implements EventSubscriberInterface
     public function __construct(
         array $config,
         string $environment,
-        string $appVersion,
+        ?string $appVersion,
         PerfbaseClientProvider $clientProvider,
         PerfbaseErrorHandler $errorHandler,
         ?Sending $sending = null
     ) {
         $this->config = $config;
         $this->environment = $environment;
-        $this->appVersion = $appVersion;
+        // Null is a variable that is not set, as in '%env(default::APP_VERSION)%'.
+        $this->appVersion = $appVersion ?? '';
         $this->clientProvider = $clientProvider;
         $this->errorHandler = $errorHandler;
         $this->sending = $sending;
